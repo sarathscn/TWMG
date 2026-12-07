@@ -22,11 +22,19 @@ async function context(){const db=await createClient();const {data:{user},error}
 function check(error:{message:string;code?:string}|null){if(error)throw databaseFailure(error);}
 async function owned(db:Awaited<ReturnType<typeof createClient>>,id:string,owner:string){const {data,error}=await db.from('profiles').select('*').eq('id',id).eq('owner',owner).maybeSingle();check(error);if(!data)throw Error('Profile not found');return data;}
 async function load(db:Awaited<ReturnType<typeof createClient>>,id:string){const rows=await fetchAll<{id:string;kind:string;data:Record<string,unknown>}>((from,to)=>db.from('records').select('id,kind,data').eq('profile',id).order('id').range(from,to));const data:Record<string,any[]>={};kinds.forEach(k=>data[k]=[]);rows.forEach(r=>data[r.kind]?.push({...r.data,id:r.id}));return data;}
-// Applies a debt-party plan from partySyncPlan: links to existing parties, and removal of parties older versions created.
-async function applyParties(db:Awaited<ReturnType<typeof createClient>>,profile:string,plan:ReturnType<typeof partySyncPlan>){
- if(plan.upserts.length){const {error}=await db.from('records').upsert(plan.upserts.map(p=>({id:p.id,profile,kind:'parties',data:p})),{onConflict:'id'});check(error);}
- for(const p of plan.deletes){const {error}=await db.from('records').delete().eq('id',p.id).eq('profile',profile).eq('kind','parties');check(error);}
+// Several records saved together (a group with its linked transactions and parties, a category rename) land in
+// one database transaction, so a failure leaves nothing half-saved. Until the apply_record_changes migration is
+// in place the same writes run one after another, as before.
+type Change={id:string;kind:string;data:object};
+async function applyChanges(db:Awaited<ReturnType<typeof createClient>>,profile:string,upserts:Change[],deletes:{id:string;kind:string}[]=[]){
+ if(!upserts.length&&!deletes.length)return;
+ const atomic=await db.rpc('apply_record_changes',{target:profile,upserts,deletes});
+ if(!atomic.error)return;
+ if(atomic.error.code!=='PGRST202'&&atomic.error.code!=='42883')check(atomic.error);
+ if(upserts.length){const {error}=await db.from('records').upsert(upserts.map(c=>({id:c.id,profile,kind:c.kind,data:c.data})),{onConflict:'id'});check(error);}
+ for(const d of deletes){const {error}=await db.from('records').delete().eq('id',d.id).eq('profile',profile).eq('kind',d.kind);check(error);}
 }
+const partyChanges=(plan:ReturnType<typeof partySyncPlan>)=>({upserts:plan.upserts.map(p=>({id:p.id,kind:'parties',data:p})),deletes:plan.deletes.map(p=>({id:p.id,kind:'parties'}))});
 // Sync support (used by the Android app's offline queue). The audit trigger writes one history row
 // per insert/update/delete, so history.created is each record's last-changed time: no extra column.
 type Db=Awaited<ReturnType<typeof createClient>>;
@@ -95,8 +103,9 @@ export async function POST(req:Request){try{
  let groupBefore:Item|undefined,partyData:any;
  if(kind==='parties'){const data=await load(db,profile),party=data.parties.find((p:Party)=>p.id===body.id),group=party?.sharedGroupIds?.map((g:string)=>data.shared.find((x:Item)=>x.id===g)).find(Boolean);if(group)throw Error(`${party.name} is a member of ${group.name}. Remove them from the group first.`);}
  if(kind==='shared'){partyData=await load(db,profile);groupBefore=partyData.shared.find((g:Item)=>g.id===body.id);}
- const {error}=await db.from('records').delete().eq('id',z.string().parse(body.id)).eq('profile',profile).eq('kind',kind);check(error);
- if(groupBefore)await applyParties(db,profile,partySyncPlan(partyData.parties,partyData.transactions,groupBefore,undefined));
+ const deleteId=z.string().parse(body.id);
+ if(groupBefore){const plan=partyChanges(partySyncPlan(partyData.parties,partyData.transactions,groupBefore,undefined));await applyChanges(db,profile,plan.upserts,[{id:deleteId,kind},...plan.deletes]);}
+ else{const {error}=await db.from('records').delete().eq('id',deleteId).eq('profile',profile).eq('kind',kind);check(error);}
  return Response.json({ok:true,touched:await touched(db,profile,[z.string().parse(body.id)])});}
  // Split groups: members who leave drop out of every split, including the account transactions
  // linked to the group, and the debt parties follow the member list.
@@ -126,10 +135,8 @@ export async function POST(req:Request){try{
  const before=kind==='categories'?data.categories.find(x=>x.id===value.id):undefined;if(before)renamed=categoryRenameUpdates(data as any,before.name,value.name);}
  if(!['accounts','transactions','categories','paymentMethods','parties'].includes(kind)){const record=value as {amount:number;paid?:number};if(record.paid&&record.paid>record.amount)throw Error('Repaid amount cannot exceed the total.')}
  // Linked transactions first: they must still fit the old member list when they change.
- for(const t of groupSync?.transactions||[]){const r=await db.from('records').update({data:t}).eq('id',t.id).eq('profile',profile).eq('kind','transactions');check(r.error);}
- const {error}=await db.from('records').upsert({id:value.id,profile,kind,data:value},{onConflict:'id'});check(error);
- if(groupSync)await applyParties(db,profile,partySyncPlan(groupSync.data.parties,groupSync.data.transactions,groupSync.before,value as Item));
- if(renamed.length){const moved=await db.from('records').upsert(renamed.map(({kind,value:r})=>({id:r.id,profile,kind,data:r})),{onConflict:'id'});check(moved.error);}
+ const parties=groupSync?partyChanges(partySyncPlan(groupSync.data.parties,groupSync.data.transactions,groupSync.before,value as Item)):{upserts:[],deletes:[]};
+ await applyChanges(db,profile,[...(groupSync?.transactions||[]).map(t=>({id:t.id,kind:'transactions',data:t})),{id:value.id,kind,data:value},...parties.upserts,...renamed.map(({kind,value:r})=>({id:r.id,kind,data:r}))],parties.deletes);
  return Response.json({ok:true,touched:await touched(db,profile,[value.id,...(groupSync?.transactions||[]).map(t=>t.id),...renamed.map(x=>x.value.id)])});
 }catch(e){return failure(e)}}
 export const PUT=POST;

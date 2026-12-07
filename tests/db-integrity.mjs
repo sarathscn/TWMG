@@ -125,6 +125,20 @@ ok('a record cannot change type (identity guard)', !!e, e);
 e = await as(U1, `delete from public.records where id='cash'`);
 ok('an account with history cannot be deleted', !!e, e);
 
+console.log('\nAtomic multi-record saves');
+ok('several records save in one call', !(await as(U1, `select public.apply_record_changes('${P1}','[{"id":"at1","kind":"budgets","data":{"id":"at1","name":"A","amount":1}},{"id":"at2","kind":"budgets","data":{"id":"at2","name":"B","amount":2}}]'::jsonb,'[]'::jsonb)`)));
+ok('both records exist', (await count(U1, `select count(*)::int n from public.records where id in ('at1','at2')`)) === 2);
+e = await as(U1, `select public.apply_record_changes('${P1}','[{"id":"at1","kind":"budgets","data":{"id":"at1","name":"Changed","amount":1}},{"id":"cash","kind":"budgets","data":{"id":"cash","name":"x","amount":1}}]'::jsonb,'[]'::jsonb)`);
+ok('a bad change in the batch fails the whole call', !!e, e);
+ok('nothing from the failed batch was saved', (await count(U1, `select (data->>'name'='A')::int n from public.records where id='at1'`)) === 1);
+e = await as(U2, `select public.apply_record_changes('${P1}','[{"id":"x9","kind":"budgets","data":{"id":"x9","name":"x","amount":1}}]'::jsonb,'[]'::jsonb)`);
+ok('another user cannot write into a profile they do not own', !!e, e);
+await as(U2, `select public.apply_record_changes('${P2}','[]'::jsonb,'[{"id":"at1","kind":"budgets"}]'::jsonb)`);
+ok('another user cannot delete through it', (await count(U1, `select count(*)::int n from public.records where id='at1'`)) === 1);
+e = await as(U2, `select public.apply_record_changes('${P2}','[{"id":"at1","kind":"budgets","data":{"id":"at1","name":"Stolen","amount":1}}]'::jsonb,'[]'::jsonb)`);
+ok('an id from someone else\u2019s profile cannot be overwritten', !!e && (await count(U1, `select (data->>'name'='A')::int n from public.records where id='at1'`)) === 1, e);
+ok('a delete in the batch works', !(await as(U1, `select public.apply_record_changes('${P1}','[]'::jsonb,'[{"id":"at2","kind":"budgets"}]'::jsonb)`)) && (await count(U1, `select count(*)::int n from public.records where id='at2'`)) === 0);
+
 console.log('\nLoans and Pay Later');
 const loan = (extra = {}) => ({ name: 'Car', amount: 100000, party: 'Bank', direction: 'borrowed', start: '2026-01-01', due: '2027-01-01', frequency: 'Monthly', payments: [], ...extra });
 const pay = (id, amount, extra = {}) => ({ id, date: '2026-02-01', amount, ...extra });
