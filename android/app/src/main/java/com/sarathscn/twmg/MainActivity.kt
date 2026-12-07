@@ -78,6 +78,8 @@ class MainActivity : AppCompatActivity() {
     private var startup = StartupRules.State()
     private var dismissing = false
     private var webDead = false
+    /** Set when the site couldn't be reached: pages then come from the copy built into the APK (OfflineShell). */
+    @Volatile private var useBundledPage = false
     private var resumed = false
     private var targetUrl = BuildConfig.APP_URL
     private var clearHistoryOnReady = false
@@ -85,7 +87,8 @@ class MainActivity : AppCompatActivity() {
     private val watchdog = Runnable { dispatch(Event.TimedOut(isOnline())) }
     // Back online while the offline screen is up: try again without being asked.
     private val networkWatch = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { main.post { if (startup.stage == Stage.NO_INTERNET) retryStartup() } }
+        // Back online: the next page load uses the live site again (updates arrive as usual).
+        override fun onAvailable(network: Network) { useBundledPage = false; main.post { if (startup.stage == Stage.NO_INTERNET) retryStartup() } }
     }
     private val webAlive get() = ::web.isInitialized && !webDead
     private val appUri: Uri = Uri.parse(BuildConfig.APP_URL)
@@ -234,6 +237,7 @@ class MainActivity : AppCompatActivity() {
         if (!startup.failed) return
         if (!webAlive) { recreate(); return }
         dispatch(Event.Retry)
+        useBundledPage = false
         clearHistoryOnReady = true
         web.loadUrl(targetUrl)
     }
@@ -350,7 +354,25 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 // An aborted load is a newer navigation taking over, not a failure.
-                if (request.isForMainFrame && error.description?.contains("ERR_ABORTED") != true) { view.stopLoading(); dispatch(Event.LoadFailed(isOnline())) }
+                if (!request.isForMainFrame || error.description?.contains("ERR_ABORTED") == true) return
+                view.stopLoading()
+                // The site can't be reached: open the copy built into the app instead of an error screen.
+                if (!useBundledPage && OfflineShell.pageFor(request.url.path) != null && OfflineShell.available(this@MainActivity)) { useBundledPage = true; view.loadUrl(request.url.toString()); return }
+                dispatch(Event.LoadFailed(isOnline()))
+            }
+
+            // The app's own pages and build files from the APK when offline (see OfflineShell). Anything else,
+            // including every API call, always goes to the network.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // Decided here, before the page arrives: onPageStarted reaches the UI thread later, and a fast
+                // page (the one built into the APK) can already be calling the bridge by then.
+                if (request.isForMainFrame) onAppPage = isAppUrl(request.url)
+                if (request.method != "GET" || !isAppUrl(request.url)) return null
+                val path = request.url.path
+                // Guest mode always uses the pages built into this APK: they match this app's guest features
+                // whatever version the live site is on, and guest mode never needs the internet.
+                if (request.isForMainFrame) return if (OfflineShell.pageFor(path) != null && (useBundledPage || !isOnline() || GuestStore.active(this@MainActivity))) OfflineShell.page(this@MainActivity, path) else null
+                return OfflineShell.asset(this@MainActivity, path)
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -494,6 +516,16 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setSyncUser(user: String) = safe(Unit) { if (user.isNotBlank()) { SyncQueue.setActiveUser(this@MainActivity, user); SyncQueue.schedule(this@MainActivity) } }
         /** Sign-out: forget this account's queued changes on this device. */
         @JavascriptInterface fun clearLocal(user: String) = safe(Unit) { SyncQueue.clearUser(this@MainActivity, user); Widgets.clear(this@MainActivity) }
+
+        // ---- Guest mode: used with no account; the data stays on this phone, encrypted (GuestStore) ----
+        @JavascriptInterface fun guestActive(): Boolean = safe(false) { GuestStore.active(this@MainActivity) }
+        @JavascriptInterface fun setGuestMode(on: Boolean) = safe(Unit) { GuestStore.setActive(this@MainActivity, on) }
+        /** "" when there is no guest data, "!" when there is but it can't be read: the page must never treat that as empty. */
+        @JavascriptInterface fun guestRead(): String = safe("!") { try { GuestStore.read(this@MainActivity) } catch (e: Exception) { "!" } }
+        @JavascriptInterface fun guestWrite(json: String): Boolean = safe(false) { GuestStore.write(this@MainActivity, json) }
+        @JavascriptInterface fun guestClear() = safe(Unit) { GuestStore.clear(this@MainActivity); Widgets.clear(this@MainActivity) }
+        /** Guest reminders are worked out on the phone (there is no server copy to fetch). */
+        @JavascriptInterface fun setLocalReminders(json: String) = safe(Unit) { if (GuestStore.active(this@MainActivity) && json.length <= 200_000) Reminders.store(this@MainActivity, json) }
         /** A small summary for the home screen widgets: a count per day and the active profile's name. */
         @JavascriptInterface fun updateWidgets(json: String) = safe(Unit) { if (json.length <= 20_000) Widgets.update(this@MainActivity, json) }
         /** Whether the device still holds a sign-in session cookie (it is removed on sign-out). */

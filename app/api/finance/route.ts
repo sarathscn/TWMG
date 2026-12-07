@@ -1,22 +1,19 @@
-import {validateLinks} from '../../../lib/transaction-links';
 import {sameOrigin} from '../../../lib/request-origin';
 import {createClient} from '../../../lib/supabase/server';
-import {validateTransaction,overdrawn,cashLikeTypes,isCashMethod,categoryRenameUpdates,groupMembers,removedMembers,withoutMembers,partySyncPlan,type Account,type Item,type Party,type Transaction,categories as defaultCategories} from '../../../lib/finance';
+import {validateTransaction,type Transaction,categories as defaultCategories} from '../../../lib/finance';
 import {ServiceError,databaseFailure,fetchAll,isAuthOutage} from '../../../lib/api-errors';
 import {z} from 'zod';
-import {countryForCurrency} from '../../../lib/countries';
 import {recordColors} from '../../../lib/card-options';
 import {categorySchema,paymentMethodSchema,defaultMethods} from '../../../lib/preferences';
+import {planDelete,planSave,type Records} from '../../../lib/record-rules';
 import {profileDetailsSchema,countryCurrencies} from '../../../lib/profile';
-import {accountSchema as account,itemSchema as item,sharedSchema,partySchema,loanSchema,payLaterSchema} from '../../../lib/record-schemas';
-import {creditChangeError,type CreditRecord} from '../../../lib/credit';
+import {accountSchema as account,itemSchema as item,sharedSchema,partySchema,loanSchema,payLaterSchema,transactionSchema as transaction} from '../../../lib/record-schemas';
 import {allowRequest,tooManyRequests} from '../../../lib/rate-limit';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 const kinds=['accounts','transactions','budgets','goals','debts','shared','recurring','categories','paymentMethods','parties','loans','payLater'] as const;
 const money=z.number().int().safe().nonnegative().max(1e12);
 const label=z.string().trim().min(1).max(120);
-const transaction=z.object({id:label,name:label,type:z.enum(['income','expense','transfer']),amount:money.positive(),account:label,to:z.string().optional(),received:money.optional(),category:label,partyId:label.optional(),debtAction:z.enum(['lend','borrow','collect','repay']).optional(),sharedGroupId:label.optional(),recurringId:label.optional(),paidBy:z.string().max(120).optional(),participants:z.array(label).min(1).max(100).optional(),paymentMethod:z.string().max(120).optional(),paymentMethodName:z.string().max(80).optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/,'Choose a valid time.').optional(),notes:z.string().max(2000).optional(),tags:z.string().max(250).optional(),splits:z.array(z.object({category:label,amount:money.positive()})).max(20).optional()});
 
 async function context(){const db=await createClient();const {data:{user},error}=await db.auth.getUser();if(isAuthOutage(error))throw new ServiceError();if(error||!user)throw Error('Unauthorized');return {db,user};}
 function check(error:{message:string;code?:string}|null){if(error)throw databaseFailure(error);}
@@ -34,7 +31,6 @@ async function applyChanges(db:Awaited<ReturnType<typeof createClient>>,profile:
  if(upserts.length){const {error}=await db.from('records').upsert(upserts.map(c=>({id:c.id,profile,kind:c.kind,data:c.data})),{onConflict:'id'});check(error);}
  for(const d of deletes){const {error}=await db.from('records').delete().eq('id',d.id).eq('profile',profile).eq('kind',d.kind);check(error);}
 }
-const partyChanges=(plan:ReturnType<typeof partySyncPlan>)=>({upserts:plan.upserts.map(p=>({id:p.id,kind:'parties',data:p})),deletes:plan.deletes.map(p=>({id:p.id,kind:'parties'}))});
 // Sync support (used by the Android app's offline queue). The audit trigger writes one history row
 // per insert/update/delete, so history.created is each record's last-changed time: no extra column.
 type Db=Awaited<ReturnType<typeof createClient>>;
@@ -97,46 +93,11 @@ export async function POST(req:Request){try{
  if(body.base&&isoTime(body.base)&&recordId){const cur=await db.from('records').select('data').eq('id',recordId).eq('profile',profile).eq('kind',kind).maybeSingle();check(cur.error);
   if(cur.data){const later=await db.from('history').select('created').eq('profile',profile).eq('record',recordId).gt('created',body.base).limit(1);check(later.error);
    if(later.data?.length&&!(body.action!=='delete'&&sameData(cur.data.data,{...body.value,id:recordId})))return Response.json({error:'This record was changed on another device after your offline edit. Review it and try again.',conflict:true,current:cur.data.data},{status:409,headers:{'Cache-Control':'no-store'}});}}
- if(body.action==='delete'){
- if(kind==='accounts'){const data=await load(db,profile);if(data.transactions.some((t:Transaction)=>t.account===body.id||t.to===body.id))throw Error('This account has transaction history. Remove its transactions first.');}
- if(kind==='transactions'){const data=await load(db,profile),gone=data.transactions.find((x:Transaction)=>x.id===body.id),over=gone?overdrawn(data.accounts as Account[],data.transactions,data.transactions.filter((x:Transaction)=>x.id!==body.id),[gone.account,gone.to]):[];if(over.length)throw Error(`Deleting this would take ${over[0].name} below zero. Cash and wallet balances can't be negative.`);}
- let groupBefore:Item|undefined,partyData:any;
- if(kind==='parties'){const data=await load(db,profile),party=data.parties.find((p:Party)=>p.id===body.id),group=party?.sharedGroupIds?.map((g:string)=>data.shared.find((x:Item)=>x.id===g)).find(Boolean);if(group)throw Error(`${party.name} is a member of ${group.name}. Remove them from the group first.`);}
- if(kind==='shared'){partyData=await load(db,profile);groupBefore=partyData.shared.find((g:Item)=>g.id===body.id);}
- const deleteId=z.string().parse(body.id);
- if(groupBefore){const plan=partyChanges(partySyncPlan(partyData.parties,partyData.transactions,groupBefore,undefined));await applyChanges(db,profile,plan.upserts,[{id:deleteId,kind},...plan.deletes]);}
- else{const {error}=await db.from('records').delete().eq('id',deleteId).eq('profile',profile).eq('kind',kind);check(error);}
- return Response.json({ok:true,touched:await touched(db,profile,[z.string().parse(body.id)])});}
- // Split groups: members who leave drop out of every split, including the account transactions
- // linked to the group, and the debt parties follow the member list.
- let groupSync:{before?:Item;data:any;transactions:Transaction[]}|undefined;
- if(kind==='shared'&&body.value){const data=await load(db,profile),raw=body.value as any,before=data.shared.find((g:Item)=>g.id===raw.id) as Item|undefined;
-  const gone=before&&Array.isArray(raw.memberNames)?removedMembers(groupMembers(before),raw.memberNames):[];
-  if(gone.length&&Array.isArray(raw.expenses))raw.expenses=withoutMembers(raw.expenses,gone);
-  groupSync={before,data,transactions:[]};}
- const value=(kind==='loans'?loanSchema:kind==='payLater'?payLaterSchema:kind==='parties'?partySchema:kind==='categories'?categorySchema:kind==='paymentMethods'?paymentMethodSchema:kind==='accounts'?account:kind==='transactions'?transaction:kind==='shared'?sharedSchema:item).parse({...body.value,id:body.value?.id||crypto.randomUUID()});
- if(groupSync){const g=value as Item;for(const t of groupSync.data.transactions as Transaction[]){if(t.sharedGroupId!==g.id)continue;const e=g.expenses?.find(x=>x.transactionId===t.id);if(e?.participants&&JSON.stringify(e.participants)!==JSON.stringify(t.participants))groupSync.transactions.push({...t,participants:e.participants});}}
- if(kind==='loans'||kind==='payLater'){const data=await load(db,profile),problem=creditChangeError(data[kind].find(x=>x.id===value.id) as CreditRecord|undefined,value as unknown as CreditRecord);if(problem)throw Error(problem);}
- if(kind==='parties'){const data=await load(db,profile),existing=data.parties.find((p:Party)=>p.id===value.id) as Party|undefined,v=value as Party;
-  // Group links are managed by the server; editing a party by hand keeps it even after its groups go.
-  if(existing?.sharedGroupIds?.length&&existing.name.trim().toLowerCase()!==v.name.trim().toLowerCase())throw Error('This person is a member of a shared group. Remove them from the group before renaming.');
-  if(existing?.sharedGroupIds?.length)v.sharedGroupIds=existing.sharedGroupIds;else delete v.sharedGroupIds;delete v.autoCreated;}
- if(kind==='transactions'&&(value as Transaction).type!=='transfer'){delete (value as Transaction).to;delete (value as Transaction).received;}
- if(kind==='transactions'){const data=await load(db,profile);validateTransaction(value as Transaction,data.accounts as Account[]);const t=value as Transaction;validateLinks(t,data as any,profileRow.currency);
- const prior=data.transactions.find((x:Transaction)=>x.id===t.id),src=data.accounts.find((a:Account)=>a.id===t.account);
- if(src&&t.type!=='transfer'&&(!prior||prior.account!==t.account||prior.paymentMethod!==t.paymentMethod)){const chosen=data.paymentMethods.find((m:any)=>m.id===t.paymentMethod);if(cashLikeTypes.includes(src.type)){if(chosen&&!isCashMethod(chosen.name))throw Error('Cash and wallet accounts record the Cash payment method.');if(!chosen){const country=src.country||countryForCurrency(src.currency,profileRow.country),cash=data.paymentMethods.find((m:any)=>isCashMethod(m.name)&&m.enabled&&m.country===country);if(cash)t.paymentMethod=cash.id;}}else if(chosen&&isCashMethod(chosen.name))throw Error('Cash payments must use a Cash or Wallet account.');}
- const over=overdrawn(data.accounts as Account[],data.transactions,[...data.transactions.filter((x:Transaction)=>x.id!==t.id),t],[t.account,t.to,prior?.account,prior?.to]);if(over.length)throw Error(`This would take ${over[0].name} below zero. Cash and wallet balances can't be negative.`);
- if(t.paymentMethod){const method=data.paymentMethods.find(m=>m.id===t.paymentMethod);const previous=data.transactions.find(x=>x.id===t.id);const sourceAccount=data.accounts.find(a=>a.id===t.account);const contextCountry=sourceAccount?.country||countryForCurrency(sourceAccount?.currency,profileRow.country);const keeping=previous?.paymentMethod===t.paymentMethod&&previous?.account===t.account;if(!method&&keeping){t.paymentMethodName=previous.paymentMethodName;}else{if(!method||((!method.enabled||method.country!==contextCountry)&&!keeping))throw Error('Choose an enabled payment method for the account country.');t.paymentMethodName=keeping?(previous.paymentMethodName||method.name):method.name}}else delete t.paymentMethodName;}
- if(kind==='accounts'){const data=await load(db,profile),existing=data.accounts.find((a:Account)=>a.id===value.id);if(existing&&existing.currency!==(value as Account).currency&&data.transactions.some((t:Transaction)=>t.account===value.id||t.to===value.id))throw Error('Currency cannot change once an account has transactions.');const next=value as Account,over=overdrawn(data.accounts as Account[],data.transactions,data.transactions,[next.id],[...data.accounts.filter((a:Account)=>a.id!==next.id),next]);if(over.length)throw Error(`${next.name} can't have a negative balance. Cash and wallet balances must stay at zero or above.`)}
- // Budgets and recurring bills link to a category by name, so a rename carries over to them.
- // Past transactions keep the category name they were recorded with.
- let renamed:ReturnType<typeof categoryRenameUpdates>=[];
- if(kind==='parties'||kind==='categories'||kind==='paymentMethods'){const data=await load(db,profile);if(data[kind].some(x=>x.id!==value.id&&x.name.trim().toLowerCase()===value.name.trim().toLowerCase()&&(kind!=='paymentMethods'||x.country===(value as any).country)))throw Error('This name already exists.');if(kind==='paymentMethods'){const m=value as any,preset=defaultMethods(m.country).find(x=>x.name===m.name);m.custom=!preset;m.source=preset?.source;}
- const before=kind==='categories'?data.categories.find(x=>x.id===value.id):undefined;if(before)renamed=categoryRenameUpdates(data as any,before.name,value.name);}
- if(!['accounts','transactions','categories','paymentMethods','parties'].includes(kind)){const record=value as {amount:number;paid?:number};if(record.paid&&record.paid>record.amount)throw Error('Repaid amount cannot exceed the total.')}
- // Linked transactions first: they must still fit the old member list when they change.
- const parties=groupSync?partyChanges(partySyncPlan(groupSync.data.parties,groupSync.data.transactions,groupSync.before,value as Item)):{upserts:[],deletes:[]};
- await applyChanges(db,profile,[...(groupSync?.transactions||[]).map(t=>({id:t.id,kind:'transactions',data:t})),{id:value.id,kind,data:value},...parties.upserts,...renamed.map(({kind,value:r})=>({id:r.id,kind,data:r}))],parties.deletes);
- return Response.json({ok:true,touched:await touched(db,profile,[value.id,...(groupSync?.transactions||[]).map(t=>t.id),...renamed.map(x=>x.value.id)])});
+ // The rules live in lib/record-rules.ts, shared with guest mode on the phone. Everything a change touches
+ // (linked transactions, member parties, renamed categories) is written in one database transaction.
+ const data=await load(db,profile) as Records;
+ const plan=body.action==='delete'?planDelete(data,kind,z.string().parse(body.id)):planSave(data,{currency:profileRow.currency,country:profileRow.country},kind,body.value);
+ await applyChanges(db,profile,plan.upserts,plan.deletes);
+ return Response.json({ok:true,touched:await touched(db,profile,plan.touched)});
 }catch(e){return failure(e)}}
 export const PUT=POST;

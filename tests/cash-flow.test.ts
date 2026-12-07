@@ -117,7 +117,7 @@ test('Time is stored as a local HH:MM and sorts within a day',()=>{
  const order=[tx('2026-11-03','expense',1),tx('2026-11-03','expense',2,{time:'08:00'}),tx('2026-11-04','expense',3),tx('2026-11-03','expense',4,{time:'18:30'})].sort(newestFirst).map(x=>x.amount);
  assert.deepEqual(order,[3,4,2,1]);
  const route=readFileSync('app/api/finance/route.ts','utf8'),form=readFileSync('app/ui/FinanceApp.tsx','utf8');
- assert.match(route,/time:z\.string\(\)\.regex/,'the server keeps the time');
+ assert.match(readFileSync('lib/record-schemas.ts','utf8'),/time:z\.string\(\)\.regex/,'the server keeps the time');
  assert.ok(form.includes('<TimeField name="time"'));
  assert.match(form,/time: str\('time'\) \|\| undefined/);
 });

@@ -226,15 +226,21 @@ npx supabase db push                                # applies supabase/migration
 - **Files:** the profile photo picker works, and CSV exports and JSON backups save to **Downloads**.
 - **Offline-first:** the app opens from a copy of your data kept on the device and saves changes there first, so edits and deletes show instantly and work without a connection. Changes wait in a queue (`SyncQueue.kt`, app-private storage, never backed up) that a WorkManager job uploads in order whenever there is a connection, even after the app is closed or the phone restarts. A sync pill in the top bar shows *waiting*, *syncing*, *synced*, *offline* or *sync failed*.
   - Conflicts: each queued change carries the version the device last saw. If the record was changed elsewhere since then, the server refuses it (HTTP 409) and the app offers **Retry**, **Keep mine** or **Discard** — nothing is overwritten or dropped silently.
-  - Sign-in: the session is the WebView's Supabase cookie in app-private storage (no password is stored). The device copy opens offline only while that session exists and was confirmed online in the last 30 days; an expired or revoked session shows sign-in and clears the device copy (queued changes stay and upload after the same account signs in). Signing out asks before removing unsynced changes. A brand-new install needs a connection once.
+  - Sign-in: the session is the WebView's Supabase cookie in app-private storage (no password is stored). The device copy opens offline only while that session exists and was confirmed online in the last 30 days; an expired or revoked session shows sign-in and clears the device copy (queued changes stay and upload after the same account signs in). Signing out asks before removing unsynced changes. Signing in on a brand-new install needs a connection once (guest mode does not).
   - The website itself stays online-only; this mode turns on only inside the app.
+- **Guest mode (no account):** "Use without an account" on the sign-in screen. Everything stays on the phone in one store encrypted with AES-256-GCM under an Android Keystore key (`GuestStore.kt`); nothing is sent to the server. Saves follow the same rules as the server (`lib/record-rules.ts`). Backups are files encrypted with a passphrase (PBKDF2-SHA-256 + AES-GCM, `lib/guest-backup.ts`). After signing in, the app offers to upload the guest data to an empty profile (`lib/guest-upload.ts`); the guest copy is removed only if the person chooses to.
+- **Starts with no internet:** the sign-in, home, terms and privacy pages and their build files are built into the APK (`assets/web`, served by `OfflineShell.kt` for the app's own address with the site's security headers). They are used when the phone is offline or the site can't be reached, and always in guest mode; otherwise the live site is used. Signing in still needs a connection.
 - **Version check:** Settings → About shows the installed version and build (read from the installed package), the latest release, and whether an update is available. This section exists only in the app.
 
 **Releasing a new version:** edit `android-release.json` (repo root) — `versionName` and a higher `versionCode`. The Android build reads its version from it, and the website publishes it at `/api/app-version` as the latest release, so deploying the website tells older installs an update is available.
 
 Build (JDK 17 and the Android SDK with platform 35 / build-tools 35 required):
 
+Build the website first and copy it into the app (the build refuses to bundle pages without the CSP header). Deploy the same website version, so the live site and the APK's built-in copy match:
+
 ```bash
+npx next build
+node scripts/android-web-bundle.mjs   # → android/app/src/main/assets/web (git-ignored)
 cd android
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew bundleRelease        # app/build/outputs/bundle/release/app-release.aab

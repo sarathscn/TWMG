@@ -30,6 +30,12 @@ type AndroidBridge = {
     syncStatus(): string;
     setSyncUser(user: string): void;
     clearLocal(user: string): void;
+    guestActive(): boolean;
+    setGuestMode(on: boolean): void;
+    guestRead(): string;
+    guestWrite(json: string): boolean;
+    guestClear(): void;
+    setLocalReminders(json: string): void;
     hasSession(): boolean;
     appVersion(): string;
 };

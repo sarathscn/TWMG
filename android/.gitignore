@@ -11,3 +11,5 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+# Built web app copied in by scripts/android-web-bundle.mjs before each release build.
+app/src/main/assets/web/

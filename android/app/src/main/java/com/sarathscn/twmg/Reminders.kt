@@ -105,6 +105,8 @@ object Reminders {
 
     /** Fetches /api/reminders with the WebView's sign-in cookies. Returns false when offline/failed. */
     fun sync(context: Context): Boolean {
+        // Guest mode has no account to ask: its reminders come from the phone (setLocalReminders), so keep them.
+        if (GuestStore.active(context)) return true
         val lang = prefs(context).getString(KEY_LANG, "en")
         val base = BuildConfig.APP_URL
         val cookies = CookieManager.getInstance()
