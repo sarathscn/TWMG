@@ -22,7 +22,7 @@ async function context(){const db=await createClient();const {data:{user},error}
 function check(error:{message:string;code?:string}|null){if(error)throw databaseFailure(error);}
 async function owned(db:Awaited<ReturnType<typeof createClient>>,id:string,owner:string){const {data,error}=await db.from('profiles').select('*').eq('id',id).eq('owner',owner).maybeSingle();check(error);if(!data)throw Error('Profile not found');return data;}
 async function load(db:Awaited<ReturnType<typeof createClient>>,id:string){const rows=await fetchAll<{id:string;kind:string;data:Record<string,unknown>}>((from,to)=>db.from('records').select('id,kind,data').eq('profile',id).order('id').range(from,to));const data:Record<string,any[]>={};kinds.forEach(k=>data[k]=[]);rows.forEach(r=>data[r.kind]?.push({...r.data,id:r.id}));return data;}
-// Applies a debt-party plan from partySyncPlan: links, new members, and parties a group created.
+// Applies a debt-party plan from partySyncPlan: links to existing parties, and removal of parties older versions created.
 async function applyParties(db:Awaited<ReturnType<typeof createClient>>,profile:string,plan:ReturnType<typeof partySyncPlan>){
  if(plan.upserts.length){const {error}=await db.from('records').upsert(plan.upserts.map(p=>({id:p.id,profile,kind:'parties',data:p})),{onConflict:'id'});check(error);}
  for(const p of plan.deletes){const {error}=await db.from('records').delete().eq('id',p.id).eq('profile',profile).eq('kind','parties');check(error);}

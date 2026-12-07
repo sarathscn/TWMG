@@ -5,7 +5,6 @@ import {sharedSchema,partySchema} from '../lib/record-schemas.ts';
 import {recordEmojis,emojiCatalog} from '../lib/card-options.ts';
 const group=(names:string[],extra:Partial<Item>={}):Item=>({id:'g1',name:'Trip',amount:0,memberNames:names,members:names.length,...extra});
 const entry=(id:string,paidBy:string,amount:number,participants?:string[]):SharedExpense=>({id,name:'E'+id,amount,date:'2026-10-25',paidBy,participants});
-let n=0;const ids=()=>'p'+(++n);
 test('The signed-in user is the saved self member, or a member named after them or "Me"',()=>{
  assert.equal(groupSelf(group(['Sarath','Arjun'],{self:'Sarath'})),'Sarath');
  assert.equal(groupSelf(group(['sarath','Arjun']),'Sarath'),'sarath');
@@ -27,29 +26,31 @@ test('A member who paid, or the last person in a split, cannot be removed silent
  assert.throws(()=>withoutMembers([entry('1','Meera',500,['Sarath','Meera'])],['Meera']),/paid for/);
  assert.throws(()=>withoutMembers([entry('1','Sarath',500,['Meera'])],['Meera']),/nobody left/);
 });
-test('Group members become debt parties without duplicates, and leave cleanly',()=>{
+test('A group links members to existing debt parties but never creates one',()=>{
  const parties:Party[]=[{id:'arjun',name:'arjun'}];
  const g=group(['Sarath','Arjun','Meera'],{self:'Sarath'});
- const add=partySyncPlan(parties,[],undefined,g,ids);
+ const add=partySyncPlan(parties,[],undefined,g);
  assert.deepEqual(add.deletes,[]);
- assert.deepEqual(add.upserts.map(p=>[p.name,p.sharedGroupIds,!!p.autoCreated]),[['arjun',['g1'],false],['Meera',['g1'],true]],'existing party reused, self skipped');
+ assert.deepEqual(add.upserts.map(p=>[p.name,p.sharedGroupIds]),[['arjun',['g1']]],'existing party linked, no party created for Meera, self skipped');
+ assert.deepEqual(partySyncPlan([],[],undefined,g),{upserts:[],deletes:[]},'a new group with no matching parties writes nothing');
  // Saving the same group again changes nothing.
- assert.deepEqual(partySyncPlan(add.upserts,[],g,g,ids),{upserts:[],deletes:[]});
- // Meera leaves: the party the group created is removed; Arjun leaves too but keeps his own party.
- const smaller=group(['Sarath','Zoya'],{self:'Sarath'});
- const leave=partySyncPlan(add.upserts,[],g,smaller,ids);
- assert.deepEqual(leave.deletes.map(p=>p.name),['Meera']);
- assert.deepEqual(leave.upserts.map(p=>[p.name,p.sharedGroupIds]),[['arjun',[]],['Zoya',['g1']]]);
- // A created party with its own transactions is kept, only unlinked.
- const kept=partySyncPlan(add.upserts,[{partyId:add.upserts[1].id}],g,smaller,ids);
- assert.ok(!kept.deletes.length);assert.ok(kept.upserts.some(p=>p.name==='Meera'&&!p.sharedGroupIds?.length));
+ assert.deepEqual(partySyncPlan(add.upserts,[],g,g),{upserts:[],deletes:[]});
+ // Arjun leaves: his own party is kept, only unlinked.
+ const leave=partySyncPlan(add.upserts,[],g,group(['Sarath','Zoya'],{self:'Sarath'}));
+ assert.deepEqual(leave.deletes,[]);assert.deepEqual(leave.upserts.map(p=>[p.name,p.sharedGroupIds]),[['arjun',[]]]);
  // Deleting the group unlinks everyone.
- const gone=partySyncPlan(add.upserts,[],g,undefined,ids);
- assert.deepEqual(gone.deletes.map(p=>p.name),['Meera']);assert.deepEqual(gone.upserts.map(p=>p.sharedGroupIds),[[]]);
- // A party in two groups stays until it leaves both.
- const twice:Party[]=[{id:'m',name:'Meera',autoCreated:true,sharedGroupIds:['g1','g2']}];
- const one=partySyncPlan(twice,[],g,undefined,ids);
+ assert.deepEqual(partySyncPlan(add.upserts,[],g,undefined).upserts.map(p=>p.sharedGroupIds),[[]]);
+});
+test('Parties older versions created for a group are tidied away, unless they hold debts',()=>{
+ const g=group(['Sarath','Arjun','Meera'],{self:'Sarath'});
+ const old:Party[]=[{id:'m',name:'Meera',autoCreated:true,sharedGroupIds:['g1']},{id:'a',name:'Arjun',autoCreated:true,sharedGroupIds:['g1']}];
+ const tidy=partySyncPlan(old,[{partyId:'a'}],g,g);
+ assert.deepEqual(tidy.deletes.map(p=>p.name),['Meera'],'an unused created party goes when the group is saved');
+ assert.ok(!tidy.upserts.some(p=>p.name==='Arjun'),'a created party with debts stays linked and unchanged');
+ // One that is also in another group is unlinked from this one, and stays for the other until that is saved.
+ const one=partySyncPlan([{id:'m',name:'Meera',autoCreated:true,sharedGroupIds:['g1','g2']}],[],g,g);
  assert.ok(!one.deletes.length);assert.deepEqual(one.upserts[0].sharedGroupIds,['g2']);
+ assert.deepEqual(partySyncPlan(old,[],g,undefined).deletes.map(p=>p.name),['Meera','Arjun'],'deleting the group removes unused created parties');
 });
 test('Schemas accept the self member and party links, and reject a self outside the group',()=>{
  assert.equal(sharedSchema.parse({id:'g',name:'T',amount:0,memberNames:['Sarath','Arjun'],members:2,self:'Sarath'}).self,'Sarath');

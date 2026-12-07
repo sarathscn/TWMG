@@ -39,24 +39,25 @@ export function withoutMembers(expenses:SharedExpense[],removed:string[]){
  if(payer)throw Error(`${payer.paidBy} paid for “${payer.name}”. Change who paid before removing them from the group.`);
  return expenses.map(e=>{if(!e.participants?.some(gone))return e;const participants=e.participants.filter(n=>!gone(n));if(!participants.length)throw Error(`“${e.name}” would have nobody left to split it. Edit or delete it first.`);return {...e,participants}});
 }
-// Debt parties that follow a split group's members: every member except the user has a party
-// (an existing one with the same name is reused, never duplicated). When a member leaves, or the
-// group is deleted, the link is dropped, and a party the group created is removed once nothing
-// else uses it. `before`/`after` are the group before and after the change (undefined = none).
-export function partySyncPlan(parties:Party[],transactions:Pick<Transaction,'partyId'>[],before:Item|undefined,after:Item|undefined,newId:()=>string=()=>crypto.randomUUID()){
+// Links a split group's members to debt parties the person already has (matched by name, never
+// duplicated). A group never creates a party: debts are recorded only when someone chooses to.
+// Parties that older versions created for a group are tidied away the next time it is saved,
+// unless they now hold debt transactions. `before`/`after` are the group before and after the
+// change (undefined = none).
+export function partySyncPlan(parties:Party[],transactions:Pick<Transaction,'partyId'>[],before:Item|undefined,after:Item|undefined){
  const gid=(after||before)?.id;if(!gid)return {upserts:[] as Party[],deletes:[] as Party[]};
  const others=(g?:Item)=>{if(!g)return [];const self=groupSelf(g);return groupMembers(g).filter(n=>n!==self)};
- const next=others(after);
+ const next=others(after),used=(p:Party)=>transactions.some(t=>t.partyId===p.id),kept=(p:Party)=>!p.autoCreated||used(p);
  const list=parties.map(p=>({...p})),changed=new Set<string>(),deletes:Party[]=[];
  for(const name of next){
   const party=list.find(p=>same(p.name,name));
-  if(!party){const created:Party={id:newId(),name:name.trim().slice(0,120),sharedGroupIds:[gid],autoCreated:true};list.push(created);changed.add(created.id);continue}
+  if(!party||!kept(party))continue;
   if(!party.sharedGroupIds?.includes(gid)){party.sharedGroupIds=[...(party.sharedGroupIds||[]),gid];changed.add(party.id)}
  }
  for(const party of list){
-  if(!party.sharedGroupIds?.includes(gid)||next.some(n=>same(n,party.name)))continue;
+  if(!party.sharedGroupIds?.includes(gid)||(kept(party)&&next.some(n=>same(n,party.name))))continue;
   party.sharedGroupIds=party.sharedGroupIds.filter(id=>id!==gid);
-  if(party.autoCreated&&!party.sharedGroupIds.length&&!transactions.some(t=>t.partyId===party.id)){deletes.push(party);changed.delete(party.id)}else changed.add(party.id);
+  if(!kept(party)&&!party.sharedGroupIds.length){deletes.push(party);changed.delete(party.id)}else changed.add(party.id);
  }
  return {upserts:list.filter(p=>changed.has(p.id)),deletes};
 }
