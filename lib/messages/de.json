@@ -1137,5 +1137,7 @@
   "This shared group has reached its limit.": "Diese geteilte Gruppe hat ihr Limit erreicht.",
   "This item has transaction history. Remove or unlink its transactions first.": "Dieser Eintrag hat Buchungen. Entferne oder trenne zuerst die Buchungen.",
   "A linked shared transaction cannot be removed from the group.": "Eine verknüpfte geteilte Buchung kann nicht aus der Gruppe entfernt werden.",
-  "Edit linked shared expenses from the transaction.": "Bearbeite verknüpfte geteilte Ausgaben über die Buchung."
+  "Edit linked shared expenses from the transaction.": "Bearbeite verknüpfte geteilte Ausgaben über die Buchung.",
+  "Coming up": "Demnächst",
+  "Nothing due soon": "Bald nichts fällig"
 }

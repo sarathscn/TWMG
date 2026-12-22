@@ -68,5 +68,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     // Background reminder sync and delivery that survive Doze and process death.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    // Sends the watch summary to the paired Wear OS watch (Wearable Data Layer).
+    implementation("com.google.android.gms:play-services-wearable:20.0.1")
     testImplementation("junit:junit:4.13.2")
 }

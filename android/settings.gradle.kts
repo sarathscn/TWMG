@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "TWMG"
 include(":app")
+include(":wear")

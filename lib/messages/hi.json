@@ -1137,5 +1137,7 @@
   "This shared group has reached its limit.": "यह साझा समूह अपनी सीमा तक पहुँच गया है।",
   "This item has transaction history. Remove or unlink its transactions first.": "इस आइटम का लेन-देन इतिहास है। पहले इसके लेन-देन हटाएँ या अलग करें।",
   "A linked shared transaction cannot be removed from the group.": "जुड़ा हुआ साझा लेन-देन समूह से हटाया नहीं जा सकता।",
-  "Edit linked shared expenses from the transaction.": "जुड़े साझा खर्च लेन-देन से संपादित करें।"
+  "Edit linked shared expenses from the transaction.": "जुड़े साझा खर्च लेन-देन से संपादित करें।",
+  "Coming up": "आने वाले",
+  "Nothing due soon": "जल्द कुछ देय नहीं"
 }

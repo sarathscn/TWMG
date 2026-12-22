@@ -37,6 +37,7 @@ import { validateLinks } from '../../lib/transaction-links';
 import { GuestPanel, GuestUploadDialog } from './Guest';
 import { newGuestStore, createGuestProfile, updateGuestProfile, guestMutate, guestData, readGuestStore, type GuestStore } from '../../lib/guest';
 import { emptyProfile } from '../../lib/guest-upload';
+import { watchSummary } from '../../lib/watch-summary';
 import { reminderPayload } from '../../lib/reminder-payload';
 // Pages a link or notification may open directly with ?view=…
 const linkableViews = ['Overview', 'Transactions', 'Finance', 'Settings', 'Accounts', 'Credit cards', 'Debts', 'Shared expenses', 'Recurring', 'Budgets & goals', 'Loans', 'Pay Later', 'Reports', 'Profiles', 'Categories', 'Payment methods'];
@@ -230,9 +231,14 @@ export default function FinanceApp() {
         // Offline app shell (production only: in development it would cache code that is still changing).
         if (process.env.NODE_ENV === 'production') navigator.serviceWorker?.register('/sw.js').catch(() => { /* offline shell is optional */ });
         // Guest mode: everything is on the phone, so there is nothing to download.
-        if (callNative('guestActive') === true && readGuest()) { openGuest(false); return; }
+        // Unreadable guest data falls through to the sign-in screen (which asks before replacing it), never a blank wait.
+        const guestCopy = callNative('guestActive') === true ? readGuest() : null;
+        if (guestCopy && guestCopy !== 'unreadable') { openGuest(false); return; }
         const u = lastUser(), snap = u ? readSnapshot(u) : null;
-        if (snap && offlineAllowed(snap, callNative('hasSession') === true)) {
+        // The page can be running before the app lets it use the bridge, which then answers "no session".
+        // The sign-in cookie is readable here too, so a held session still opens from the device copy at once.
+        const session = callNative('hasSession') === true || /(?:^|;\s*)sb-[^=;]*-auth-token/.test(document.cookie);
+        if (snap && offlineAllowed(snap, session)) {
             userId.current = u; serverData.current = snap.data; serverVersion.current = snap.version; serverProfile.current = snap.profile; wantProfile.current = snap.profile;
             setUser(snap.user); setProfiles(snap.profiles as Profile[]); setProfile(snap.profile); setChooser(false); showLocal();
             try { setSync(JSON.parse(String(callNative('syncStatus') || '{}'))); } catch { /* status arrives with the next event */ }
@@ -281,6 +287,9 @@ export default function FinanceApp() {
     // the redraw when nothing changed. A signed-out person leaves nothing on the home screen.
     const widgetSummary = useMemo(() => isAndroidApp() ? JSON.stringify(widgetState({ signedIn: !!data && !signedOut, profile: profiles.find(x => x.id === profile), transactions: data?.transactions || [], today: localDate() })) : '', [data, signedOut, profile, profiles]);
     useEffect(() => { if (widgetSummary && (data || signedOut)) callNative('updateWidgets', widgetSummary); }, [widgetSummary, signedOut]);
+    // The paired watch (Wear OS app) shows a short, formatted summary of the active profile; signing out clears it.
+    const watchJson = useMemo(() => { if (!isAndroidApp() || signedOut || !data) return ''; const p = profiles.find(x => x.id === profile); return p ? JSON.stringify(watchSummary(p, data, lang, localDate())) : ''; }, [data, signedOut, profile, profiles, lang]);
+    useEffect(() => { if (data || signedOut) callNative('updateWatch', watchJson); }, [watchJson, signedOut]);
     // Android app: the startup screen stays up until this screen has something real to show.
     useEffect(() => { if (data || signedOut || error) callNative('startupReady', signedOut ? 'signed-out' : error ? 'error' : 'ready'); }, [!!data, signedOut, !!error]);
     useEffect(() => {

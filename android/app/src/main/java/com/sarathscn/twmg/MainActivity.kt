@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -28,6 +29,8 @@ import android.webkit.CookieManager
 import androidx.core.content.FileProvider
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -84,7 +87,14 @@ class MainActivity : AppCompatActivity() {
     private var targetUrl = BuildConfig.APP_URL
     private var clearHistoryOnReady = false
     private val main = Handler(Looper.getMainLooper())
-    private val watchdog = Runnable { dispatch(Event.TimedOut(isOnline())) }
+    private val watchdog = Runnable {
+        // The page itself hasn't arrived (a very slow network): open the copy built into the app instead of an error.
+        if (startup.covering && !startup.failed && !startup.pageLoaded && !useBundledPage && webAlive && OfflineShell.pageFor(Uri.parse(targetUrl).path) != null && OfflineShell.available(this)) {
+            useBundledPage = true
+            web.stopLoading(); web.loadUrl(targetUrl)
+            armWatchdog()
+        } else dispatch(Event.TimedOut(isOnline()))
+    }
     // Back online while the offline screen is up: try again without being asked.
     private val networkWatch = object : ConnectivityManager.NetworkCallback() {
         // Back online: the next page load uses the live site again (updates arrive as usual).
@@ -119,6 +129,7 @@ class MainActivity : AppCompatActivity() {
         }
         applySystemBars()
         super.onCreate(savedInstanceState)
+        Log.i(STARTUP_TAG, "onCreate restored=${savedInstanceState != null}")
         // One prompt for the activity's lifetime, created in onCreate as the biometric library requires.
         prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -164,6 +175,7 @@ class MainActivity : AppCompatActivity() {
         lockView = buildLockView()
         root.addView(lockView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         configure(web)
+        interceptServiceWorker()
         applySecureFlag()
         // System back (button or predictive gesture) steps back through in-app navigation first.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -189,6 +201,8 @@ class MainActivity : AppCompatActivity() {
     private fun dispatch(event: Event) {
         val before = startup
         startup = StartupRules.next(before, event)
+        // Startup timing in logcat (no personal data): `adb logcat -s TWMGStartup` shows where a slow start waits.
+        if (before.covering) Log.i(STARTUP_TAG, "${event::class.simpleName} ${event} -> ${startup.stage} pageLoaded=${startup.pageLoaded}")
         if (before.stage != Stage.AUTH_EXPIRED && startup.stage == Stage.AUTH_EXPIRED) Toast.makeText(this, R.string.session_expired, Toast.LENGTH_LONG).show()
         if (startup.covering) {
             if (startupView == null) showStartupAgain()
@@ -240,6 +254,33 @@ class MainActivity : AppCompatActivity() {
         useBundledPage = false
         clearHistoryOnReady = true
         web.loadUrl(targetUrl)
+    }
+
+    /**
+     * The app's own pages and build files from the APK (see OfflineShell); null sends the request to the network.
+     * Pages come from the APK when offline, when the site couldn't be reached, and always in guest mode (they match
+     * this app's guest features whatever version the live site is on). Build files come from the APK whenever it has
+     * them. API calls and other sites always go to the network.
+     */
+    private fun bundled(request: WebResourceRequest, page: Boolean): WebResourceResponse? {
+        if (request.method != "GET" || !isAppUrl(request.url)) return null
+        val path = request.url.path
+        if (page) return if (OfflineShell.pageFor(path) != null && (useBundledPage || !isOnline() || GuestStore.active(this))) OfflineShell.page(this, path) else null
+        return OfflineShell.asset(this, path)
+    }
+
+    /**
+     * Once the site's service worker controls the app, it makes the page's requests itself, and those never reach
+     * the WebViewClient. Without this, offline or on a slow network it served a saved page whose script files then
+     * failed to load, and the startup screen waited for its watchdog.
+     */
+    private fun interceptServiceWorker() {
+        try {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                    bundled(request, page = OfflineShell.pageFor(request.url.path) != null)
+            })
+        } catch (e: Exception) { /* no service worker support: the WebViewClient still covers normal loads */ }
     }
 
     private fun isOnline(): Boolean {
@@ -299,6 +340,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        Log.i(STARTUP_TAG, "onDestroy changingConfig=$isChangingConfigurations finishing=$isFinishing")
         SyncBus.listener = null
         main.removeCallbacksAndMessages(null)
         if (webAlive) web.destroy()
@@ -367,12 +409,7 @@ class MainActivity : AppCompatActivity() {
                 // Decided here, before the page arrives: onPageStarted reaches the UI thread later, and a fast
                 // page (the one built into the APK) can already be calling the bridge by then.
                 if (request.isForMainFrame) onAppPage = isAppUrl(request.url)
-                if (request.method != "GET" || !isAppUrl(request.url)) return null
-                val path = request.url.path
-                // Guest mode always uses the pages built into this APK: they match this app's guest features
-                // whatever version the live site is on, and guest mode never needs the internet.
-                if (request.isForMainFrame) return if (OfflineShell.pageFor(path) != null && (useBundledPage || !isOnline() || GuestStore.active(this@MainActivity))) OfflineShell.page(this@MainActivity, path) else null
-                return OfflineShell.asset(this@MainActivity, path)
+                return bundled(request, request.isForMainFrame)
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -515,7 +552,7 @@ class MainActivity : AppCompatActivity() {
         /** Called after the server confirmed who is signed in; only that account's changes are uploaded. */
         @JavascriptInterface fun setSyncUser(user: String) = safe(Unit) { if (user.isNotBlank()) { SyncQueue.setActiveUser(this@MainActivity, user); SyncQueue.schedule(this@MainActivity) } }
         /** Sign-out: forget this account's queued changes on this device. */
-        @JavascriptInterface fun clearLocal(user: String) = safe(Unit) { SyncQueue.clearUser(this@MainActivity, user); Widgets.clear(this@MainActivity) }
+        @JavascriptInterface fun clearLocal(user: String) = safe(Unit) { SyncQueue.clearUser(this@MainActivity, user); Widgets.clear(this@MainActivity); WatchSync.clear(this@MainActivity) }
 
         // ---- Guest mode: used with no account; the data stays on this phone, encrypted (GuestStore) ----
         @JavascriptInterface fun guestActive(): Boolean = safe(false) { GuestStore.active(this@MainActivity) }
@@ -523,11 +560,13 @@ class MainActivity : AppCompatActivity() {
         /** "" when there is no guest data, "!" when there is but it can't be read: the page must never treat that as empty. */
         @JavascriptInterface fun guestRead(): String = safe("!") { try { GuestStore.read(this@MainActivity) } catch (e: Exception) { "!" } }
         @JavascriptInterface fun guestWrite(json: String): Boolean = safe(false) { GuestStore.write(this@MainActivity, json) }
-        @JavascriptInterface fun guestClear() = safe(Unit) { GuestStore.clear(this@MainActivity); Widgets.clear(this@MainActivity) }
+        @JavascriptInterface fun guestClear() = safe(Unit) { GuestStore.clear(this@MainActivity); Widgets.clear(this@MainActivity); WatchSync.clear(this@MainActivity) }
         /** Guest reminders are worked out on the phone (there is no server copy to fetch). */
         @JavascriptInterface fun setLocalReminders(json: String) = safe(Unit) { if (GuestStore.active(this@MainActivity) && json.length <= 200_000) Reminders.store(this@MainActivity, json) }
         /** A small summary for the home screen widgets: a count per day and the active profile's name. */
         @JavascriptInterface fun updateWidgets(json: String) = safe(Unit) { if (json.length <= 20_000) Widgets.update(this@MainActivity, json) }
+        /** The paired watch's summary of the active profile (see WatchSync); "" clears it. */
+        @JavascriptInterface fun updateWatch(json: String) = safe(Unit) { WatchSync.update(this@MainActivity, json) }
         /** Whether the device still holds a sign-in session cookie (it is removed on sign-out). */
         @JavascriptInterface fun hasSession(): Boolean = safe(false) { hasSessionCookie() }
         /** The installed app version, straight from the package (set by android-release.json at build time). */
@@ -597,6 +636,7 @@ class MainActivity : AppCompatActivity() {
     private fun notificationsAllowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        const val STARTUP_TAG = "TWMGStartup"
         const val KEY_APP_LOCK = "app_lock"
         const val KEY_BLOCK_CAPTURE = "block_capture"
         const val KEY_DARK = "startup_dark"

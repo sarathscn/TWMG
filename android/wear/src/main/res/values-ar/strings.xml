@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="empty_title">لا شيء هنا بعد</string>
+    <string name="empty_body">افتح TWMG على هاتفك لترى أموالك هنا.</string>
+    <string name="updated">آخر تحديث %1$s</string>
+</resources>

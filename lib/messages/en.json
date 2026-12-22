@@ -1137,5 +1137,7 @@
   "This shared group has reached its limit.": "This shared group has reached its limit.",
   "This item has transaction history. Remove or unlink its transactions first.": "This item has transaction history. Remove or unlink its transactions first.",
   "A linked shared transaction cannot be removed from the group.": "A linked shared transaction cannot be removed from the group.",
-  "Edit linked shared expenses from the transaction.": "Edit linked shared expenses from the transaction."
+  "Edit linked shared expenses from the transaction.": "Edit linked shared expenses from the transaction.",
+  "Coming up": "Coming up",
+  "Nothing due soon": "Nothing due soon"
 }

@@ -1137,5 +1137,7 @@
   "This shared group has reached its limit.": "وصلت هذه المجموعة المشتركة إلى حدها.",
   "This item has transaction history. Remove or unlink its transactions first.": "لهذا العنصر سجل معاملات. احذف معاملاته أو افصلها أولاً.",
   "A linked shared transaction cannot be removed from the group.": "لا يمكن إزالة معاملة مشتركة مرتبطة من المجموعة.",
-  "Edit linked shared expenses from the transaction.": "عدّل المصروفات المشتركة المرتبطة من المعاملة نفسها."
+  "Edit linked shared expenses from the transaction.": "عدّل المصروفات المشتركة المرتبطة من المعاملة نفسها.",
+  "Coming up": "قريبًا",
+  "Nothing due soon": "لا شيء مستحق قريبًا"
 }

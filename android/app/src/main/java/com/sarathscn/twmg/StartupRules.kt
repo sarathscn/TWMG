@@ -81,6 +81,6 @@ object StartupRules {
     /** Whether this page hosts the app screen, which reports when it's ready. */
     fun pageReportsReady(path: String?) = path == null || path == "" || path == "/" || path == "/login"
 
-    const val LOAD_WAIT_MS = 25_000L
-    const val READY_WAIT_MS = 12_000L
+    const val LOAD_WAIT_MS = 15_000L
+    const val READY_WAIT_MS = 6_000L
 }

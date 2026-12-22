@@ -1137,5 +1137,7 @@
   "This shared group has reached its limit.": "ഈ പങ്കിട്ട ഗ്രൂപ്പ് പരിധിയിലെത്തി.",
   "This item has transaction history. Remove or unlink its transactions first.": "ഈ ഇനത്തിന് ഇടപാട് ചരിത്രമുണ്ട്. ആദ്യം അതിന്റെ ഇടപാടുകൾ നീക്കുകയോ വേർപെടുത്തുകയോ ചെയ്യുക.",
   "A linked shared transaction cannot be removed from the group.": "ബന്ധിപ്പിച്ച പങ്കിട്ട ഇടപാട് ഗ്രൂപ്പിൽ നിന്ന് നീക്കാനാവില്ല.",
-  "Edit linked shared expenses from the transaction.": "ബന്ധിപ്പിച്ച പങ്കിട്ട ചെലവുകൾ ഇടപാടിൽ നിന്ന് എഡിറ്റ് ചെയ്യുക."
+  "Edit linked shared expenses from the transaction.": "ബന്ധിപ്പിച്ച പങ്കിട്ട ചെലവുകൾ ഇടപാടിൽ നിന്ന് എഡിറ്റ് ചെയ്യുക.",
+  "Coming up": "വരാനിരിക്കുന്നവ",
+  "Nothing due soon": "ഉടൻ അടയ്ക്കാനൊന്നുമില്ല"
 }

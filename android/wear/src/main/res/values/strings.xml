@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">TWMG</string>
+    <string name="empty_title">Nothing here yet</string>
+    <string name="empty_body">Open TWMG on your phone to see your money here.</string>
+    <string name="updated">Updated %1$s</string>
+</resources>

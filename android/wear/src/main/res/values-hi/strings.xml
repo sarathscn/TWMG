@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="empty_title">अभी यहाँ कुछ नहीं</string>
+    <string name="empty_body">अपना पैसा यहाँ देखने के लिए अपने फ़ोन पर TWMG खोलें।</string>
+    <string name="updated">%1$s पर अपडेट किया गया</string>
+</resources>
