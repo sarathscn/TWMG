@@ -4,4 +4,8 @@
     <string name="empty_title">Nothing here yet</string>
     <string name="empty_body">Open TWMG on your phone to see your money here.</string>
     <string name="updated">Updated %1$s</string>
+    <string name="refused">Your phone could not save this. Open TWMG on your phone and check you are signed in.</string>
+    <string name="retry">Send again</string>
+    <string name="tile_label">Spending</string>
+    <string name="complication_label">Spent this month</string>
 </resources>

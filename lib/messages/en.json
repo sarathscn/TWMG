@@ -1139,5 +1139,12 @@
   "A linked shared transaction cannot be removed from the group.": "A linked shared transaction cannot be removed from the group.",
   "Edit linked shared expenses from the transaction.": "Edit linked shared expenses from the transaction.",
   "Coming up": "Coming up",
-  "Nothing due soon": "Nothing due soon"
+  "Nothing due soon": "Nothing due soon",
+  "Add expense": "Add expense",
+  "Saved on your phone": "Saved on your phone",
+  "Sent. It will be added when TWMG opens on your phone.": "Sent. It will be added when TWMG opens on your phone.",
+  "Could not reach your phone. Try again.": "Could not reach your phone. Try again.",
+  "Spent this month": "Spent this month",
+  "Added {0} from your watch": "Added {0} from your watch",
+  "An expense from your watch could not be added: {0}": "An expense from your watch could not be added: {0}"
 }

@@ -1139,5 +1139,12 @@
   "A linked shared transaction cannot be removed from the group.": "ബന്ധിപ്പിച്ച പങ്കിട്ട ഇടപാട് ഗ്രൂപ്പിൽ നിന്ന് നീക്കാനാവില്ല.",
   "Edit linked shared expenses from the transaction.": "ബന്ധിപ്പിച്ച പങ്കിട്ട ചെലവുകൾ ഇടപാടിൽ നിന്ന് എഡിറ്റ് ചെയ്യുക.",
   "Coming up": "വരാനിരിക്കുന്നവ",
-  "Nothing due soon": "ഉടൻ അടയ്ക്കാനൊന്നുമില്ല"
+  "Nothing due soon": "ഉടൻ അടയ്ക്കാനൊന്നുമില്ല",
+  "Add expense": "ചെലവ് ചേർക്കുക",
+  "Saved on your phone": "നിങ്ങളുടെ ഫോണിൽ സേവ് ചെയ്തു",
+  "Sent. It will be added when TWMG opens on your phone.": "അയച്ചു. ഫോണിൽ TWMG തുറക്കുമ്പോൾ ഇത് ചേർക്കും.",
+  "Could not reach your phone. Try again.": "നിങ്ങളുടെ ഫോണിലെത്താനായില്ല. വീണ്ടും ശ്രമിക്കുക.",
+  "Spent this month": "ഈ മാസം ചെലവ്",
+  "Added {0} from your watch": "നിങ്ങളുടെ വാച്ചിൽ നിന്ന് {0} ചേർത്തു",
+  "An expense from your watch could not be added: {0}": "വാച്ചിൽ നിന്നുള്ള ഒരു ചെലവ് ചേർക്കാനായില്ല: {0}"
 }

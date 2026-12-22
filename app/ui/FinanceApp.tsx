@@ -141,6 +141,28 @@ export default function FinanceApp() {
             return Promise.resolve(false);
         }
     }
+    // Guest mode has no server, so expenses added on the watch wait on the phone (WatchInbox.kt) until the app is
+    // open, then are saved here with the usual rules. One that a rule refuses stays waiting, with the reason shown.
+    function takeWatchEntries() {
+        const g = guestStore.current;
+        if (!guest || !g) return;
+        let items: { id: string; profile: string; value: Record<string, unknown> }[] = [];
+        try { const v = JSON.parse(String(callNative('watchInbox') || '[]')); items = Array.isArray(v) ? v : []; } catch { return; }
+        let store = g, added = 0;
+        for (const x of items) {
+            try {
+                const next = guestMutate(store, x.profile, 'transactions', 'save', x.value).store;
+                if (!persistGuest(next)) break;
+                store = next; added++;
+                callNative('watchInboxDone', x.id);
+            }
+            catch (e) {
+                const issues = (e as { issues?: { message: string }[] }).issues;
+                setSaveError(tr('An expense from your watch could not be added: {0}', issues ? issues.map(i => i.message).join(' ') : (e as Error).message));
+            }
+        }
+        if (added) { showGuest(store, profile); setNotice(tr('Added {0} from your watch', added)); }
+    }
     const readOps = (u: string): SyncOp[] => { try { const v = JSON.parse(String(callNative('queueList', u) || '[]')); return Array.isArray(v) ? v : []; } catch { return []; } };
     function showLocal() {
         const list = userId.current ? readOps(userId.current) : [];
@@ -288,8 +310,15 @@ export default function FinanceApp() {
     const widgetSummary = useMemo(() => isAndroidApp() ? JSON.stringify(widgetState({ signedIn: !!data && !signedOut, profile: profiles.find(x => x.id === profile), transactions: data?.transactions || [], today: localDate() })) : '', [data, signedOut, profile, profiles]);
     useEffect(() => { if (widgetSummary && (data || signedOut)) callNative('updateWidgets', widgetSummary); }, [widgetSummary, signedOut]);
     // The paired watch (Wear OS app) shows a short, formatted summary of the active profile; signing out clears it.
-    const watchJson = useMemo(() => { if (!isAndroidApp() || signedOut || !data) return ''; const p = profiles.find(x => x.id === profile); return p ? JSON.stringify(watchSummary(p, data, lang, localDate())) : ''; }, [data, signedOut, profile, profiles, lang]);
+    const watchJson = useMemo(() => { if (!isAndroidApp() || signedOut || !data) return ''; const p = profiles.find(x => x.id === profile); return p ? JSON.stringify(watchSummary(p, data, lang, localDate(), guest ? 'guest' : 'account')) : ''; }, [data, signedOut, profile, profiles, lang, guest]);
     useEffect(() => { if (data || signedOut) callNative('updateWatch', watchJson); }, [watchJson, signedOut]);
+    // An expense from the watch: guest mode saves it here; with an account the phone has already queued the upload.
+    useEffect(() => { if (guest && data) takeWatchEntries(); }, [guest, !!data]);
+    useEffect(() => {
+        const onWatch = (e: Event) => { if ((e as CustomEvent).detail?.type !== 'watch') return; if (guest) takeWatchEntries(); else if (userId.current) showLocal(); };
+        window.addEventListener('twmg-native', onWatch);
+        return () => window.removeEventListener('twmg-native', onWatch);
+    }, [guest]);
     // Android app: the startup screen stays up until this screen has something real to show.
     useEffect(() => { if (data || signedOut || error) callNative('startupReady', signedOut ? 'signed-out' : error ? 'error' : 'ready'); }, [!!data, signedOut, !!error]);
     useEffect(() => {

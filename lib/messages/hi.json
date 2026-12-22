@@ -1139,5 +1139,12 @@
   "A linked shared transaction cannot be removed from the group.": "जुड़ा हुआ साझा लेन-देन समूह से हटाया नहीं जा सकता।",
   "Edit linked shared expenses from the transaction.": "जुड़े साझा खर्च लेन-देन से संपादित करें।",
   "Coming up": "आने वाले",
-  "Nothing due soon": "जल्द कुछ देय नहीं"
+  "Nothing due soon": "जल्द कुछ देय नहीं",
+  "Add expense": "खर्च जोड़ें",
+  "Saved on your phone": "आपके फ़ोन पर सहेजा गया",
+  "Sent. It will be added when TWMG opens on your phone.": "भेजा गया। फ़ोन पर TWMG खुलने पर यह जुड़ जाएगा।",
+  "Could not reach your phone. Try again.": "आपके फ़ोन तक नहीं पहुँच सके। फिर से कोशिश करें।",
+  "Spent this month": "इस महीने खर्च",
+  "Added {0} from your watch": "आपकी घड़ी से {0} जोड़ा गया",
+  "An expense from your watch could not be added: {0}": "आपकी घड़ी से एक खर्च नहीं जोड़ा जा सका: {0}"
 }

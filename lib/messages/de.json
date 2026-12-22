@@ -1139,5 +1139,12 @@
   "A linked shared transaction cannot be removed from the group.": "Eine verknüpfte geteilte Buchung kann nicht aus der Gruppe entfernt werden.",
   "Edit linked shared expenses from the transaction.": "Bearbeite verknüpfte geteilte Ausgaben über die Buchung.",
   "Coming up": "Demnächst",
-  "Nothing due soon": "Bald nichts fällig"
+  "Nothing due soon": "Bald nichts fällig",
+  "Add expense": "Ausgabe hinzufügen",
+  "Saved on your phone": "Auf deinem Handy gespeichert",
+  "Sent. It will be added when TWMG opens on your phone.": "Gesendet. Wird hinzugefügt, wenn TWMG auf deinem Handy geöffnet wird.",
+  "Could not reach your phone. Try again.": "Dein Handy ist nicht erreichbar. Versuche es erneut.",
+  "Spent this month": "Diesen Monat ausgegeben",
+  "Added {0} from your watch": "{0} von deiner Uhr hinzugefügt",
+  "An expense from your watch could not be added: {0}": "Eine Ausgabe von deiner Uhr konnte nicht hinzugefügt werden: {0}"
 }

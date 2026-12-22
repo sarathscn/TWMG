@@ -87,6 +87,12 @@ class WatchActivity : Activity() {
             column.addView(text("TWMG", 12f, GREEN, bold = true, center = true))
             column.addView(text(s.profile, 17f, Color.WHITE, bold = true, center = true))
             column.addView(text(s.month, 12f, MUTED, center = true).also { it.setPadding(0, 0, 0, dp(8)) })
+            if (s.canAdd) column.addView(text("+ " + s.labels.add, 14f, Color.BLACK, bold = true, center = true).apply {
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(GREEN) }
+                isClickable = true
+                setOnClickListener { startActivity(android.content.Intent(this@WatchActivity, AddActivity::class.java)) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { setMargins(0, 0, 0, dp(10)) })
             column.addView(row(s.labels.spent, s.spent, Color.WHITE, big = true))
             column.addView(row(s.labels.income, s.income, GREEN, big = true))
             section(column, s.labels.due)

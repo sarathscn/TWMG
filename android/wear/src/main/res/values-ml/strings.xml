@@ -3,4 +3,8 @@
     <string name="empty_title">ഇവിടെ ഇതുവരെ ഒന്നുമില്ല</string>
     <string name="empty_body">നിങ്ങളുടെ പണം ഇവിടെ കാണാൻ ഫോണിൽ TWMG തുറക്കുക.</string>
     <string name="updated">%1$s-ന് പുതുക്കി</string>
+    <string name="refused">നിങ്ങളുടെ ഫോണിന് ഇത് സേവ് ചെയ്യാനായില്ല. ഫോണിൽ TWMG തുറന്ന് സൈൻ ഇൻ ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കുക.</string>
+    <string name="retry">വീണ്ടും അയയ്ക്കുക</string>
+    <string name="tile_label">ചെലവ്</string>
+    <string name="complication_label">ഈ മാസം ചെലവ്</string>
 </resources>

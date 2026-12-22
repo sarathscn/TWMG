@@ -1139,5 +1139,12 @@
   "A linked shared transaction cannot be removed from the group.": "لا يمكن إزالة معاملة مشتركة مرتبطة من المجموعة.",
   "Edit linked shared expenses from the transaction.": "عدّل المصروفات المشتركة المرتبطة من المعاملة نفسها.",
   "Coming up": "قريبًا",
-  "Nothing due soon": "لا شيء مستحق قريبًا"
+  "Nothing due soon": "لا شيء مستحق قريبًا",
+  "Add expense": "إضافة مصروف",
+  "Saved on your phone": "تم الحفظ على هاتفك",
+  "Sent. It will be added when TWMG opens on your phone.": "تم الإرسال. ستُضاف عند فتح TWMG على هاتفك.",
+  "Could not reach your phone. Try again.": "تعذّر الوصول إلى هاتفك. حاول مرة أخرى.",
+  "Spent this month": "الإنفاق هذا الشهر",
+  "Added {0} from your watch": "تمت إضافة {0} من ساعتك",
+  "An expense from your watch could not be added: {0}": "تعذّرت إضافة مصروف من ساعتك: {0}"
 }

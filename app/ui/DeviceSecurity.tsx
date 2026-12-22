@@ -13,6 +13,8 @@ type AndroidBridge = {
     setAppTheme(dark: boolean): void;
     updateWidgets(json: string): void;
     updateWatch(json: string): void;
+    watchInbox(): string;
+    watchInboxDone(id: string): void;
     appLockAvailable(): boolean;
     appLockEnabled(): boolean;
     setAppLockEnabled(enabled: boolean): void;

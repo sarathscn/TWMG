@@ -183,6 +183,8 @@ object Reminders {
             .setColor(context.getColor(R.color.brand))
             .setContentTitle(item.title)
             .setContentText("$stage · ${item.body}")
+            // Full text when expanded; Wear OS also mirrors these to a paired watch (they are not local-only).
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$stage · ${item.body}"))
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)

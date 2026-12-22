@@ -71,4 +71,6 @@ dependencies {
     // Sends the watch summary to the paired Wear OS watch (Wearable Data Layer).
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for unit tests (android.jar only has stubs).
+    testImplementation("org.json:json:20240303")
 }

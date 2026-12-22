@@ -3,4 +3,8 @@
     <string name="empty_title">अभी यहाँ कुछ नहीं</string>
     <string name="empty_body">अपना पैसा यहाँ देखने के लिए अपने फ़ोन पर TWMG खोलें।</string>
     <string name="updated">%1$s पर अपडेट किया गया</string>
+    <string name="refused">आपका फ़ोन इसे सहेज नहीं सका। फ़ोन पर TWMG खोलें और देखें कि आप साइन इन हैं।</string>
+    <string name="retry">फिर से भेजें</string>
+    <string name="tile_label">खर्च</string>
+    <string name="complication_label">इस महीने खर्च</string>
 </resources>

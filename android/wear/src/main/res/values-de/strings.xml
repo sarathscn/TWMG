@@ -3,4 +3,8 @@
     <string name="empty_title">Noch nichts da</string>
     <string name="empty_body">Öffne TWMG auf deinem Handy, um dein Geld hier zu sehen.</string>
     <string name="updated">Aktualisiert %1$s</string>
+    <string name="refused">Dein Handy konnte das nicht speichern. Öffne TWMG auf dem Handy und prüfe, ob du angemeldet bist.</string>
+    <string name="retry">Erneut senden</string>
+    <string name="tile_label">Ausgaben</string>
+    <string name="complication_label">Diesen Monat ausgegeben</string>
 </resources>

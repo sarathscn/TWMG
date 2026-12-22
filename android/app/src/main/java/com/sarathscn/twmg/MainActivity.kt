@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         Reminders.createChannel(this)
         // Offline changes: show upload progress in the page, and finish anything left from last time.
         SyncBus.listener = { status -> notifyWebJson("sync", status.toString()) }
+        WatchEntries.listener = { notifyWeb("watch", true) }
         if (SyncQueue.activeUser(this) != null) SyncQueue.schedule(this)
         if (Reminders.enabled(this)) Reminders.schedule(this)
         // A force-stop cancels the widgets' tap actions, and an unchanged summary would not restore them.
@@ -342,6 +343,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         Log.i(STARTUP_TAG, "onDestroy changingConfig=$isChangingConfigurations finishing=$isFinishing")
         SyncBus.listener = null
+        WatchEntries.listener = null
         main.removeCallbacksAndMessages(null)
         if (webAlive) web.destroy()
         super.onDestroy()
@@ -560,13 +562,16 @@ class MainActivity : AppCompatActivity() {
         /** "" when there is no guest data, "!" when there is but it can't be read: the page must never treat that as empty. */
         @JavascriptInterface fun guestRead(): String = safe("!") { try { GuestStore.read(this@MainActivity) } catch (e: Exception) { "!" } }
         @JavascriptInterface fun guestWrite(json: String): Boolean = safe(false) { GuestStore.write(this@MainActivity, json) }
-        @JavascriptInterface fun guestClear() = safe(Unit) { GuestStore.clear(this@MainActivity); Widgets.clear(this@MainActivity); WatchSync.clear(this@MainActivity) }
+        @JavascriptInterface fun guestClear() = safe(Unit) { GuestStore.clear(this@MainActivity); Widgets.clear(this@MainActivity); WatchSync.clear(this@MainActivity); WatchEntries.clear(this@MainActivity) }
         /** Guest reminders are worked out on the phone (there is no server copy to fetch). */
         @JavascriptInterface fun setLocalReminders(json: String) = safe(Unit) { if (GuestStore.active(this@MainActivity) && json.length <= 200_000) Reminders.store(this@MainActivity, json) }
         /** A small summary for the home screen widgets: a count per day and the active profile's name. */
         @JavascriptInterface fun updateWidgets(json: String) = safe(Unit) { if (json.length <= 20_000) Widgets.update(this@MainActivity, json) }
         /** The paired watch's summary of the active profile (see WatchSync); "" clears it. */
         @JavascriptInterface fun updateWatch(json: String) = safe(Unit) { WatchSync.update(this@MainActivity, json) }
+        /** Guest expenses from the watch waiting to be saved, and removing one once saved (see WatchEntries). */
+        @JavascriptInterface fun watchInbox(): String = safe("[]") { WatchEntries.waiting(this@MainActivity) }
+        @JavascriptInterface fun watchInboxDone(id: String) = safe(Unit) { WatchEntries.done(this@MainActivity, id) }
         /** Whether the device still holds a sign-in session cookie (it is removed on sign-out). */
         @JavascriptInterface fun hasSession(): Boolean = safe(false) { hasSessionCookie() }
         /** The installed app version, straight from the package (set by android-release.json at build time). */

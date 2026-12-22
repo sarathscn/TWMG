@@ -1,6 +1,9 @@
 package com.sarathscn.twmg.wear
 
+import android.content.ComponentName
 import android.content.Context
+import androidx.wear.tiles.TileService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import android.net.Uri
 import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMapItem
@@ -26,6 +29,9 @@ object SummaryStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             if (json.isNullOrEmpty()) clear() else putString(JSON, json).putLong(AT, at)
         }.apply()
+        // The tile and the watch face complication show the same numbers: redraw them too.
+        try { TileService.getUpdater(context).requestUpdate(SpendingTile::class.java) } catch (e: Exception) { /* no tile added */ }
+        try { ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, SpendingComplication::class.java)).requestUpdateAll() } catch (e: Exception) { /* not on a watch face */ }
     }
 
     /** Copies one Data Layer item into the cache. Returns false for items that aren't the summary. */

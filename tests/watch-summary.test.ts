@@ -18,7 +18,7 @@ function data():Data{
 }
 
 test('the watch gets this month\'s totals, balances, newest transactions and due items, formatted',()=>{
- const w=watchSummary({name:'Personal',currency:'INR'},data(),'en',today);
+ const w=watchSummary({id:'p1',name:'Personal',currency:'INR'},data(),'en',today);
  assert.equal(w.v,1);assert.equal(w.profile,'Personal');
  assert.equal(w.month.label,'December 2026');
  assert.equal(w.month.income,'₹50,000.00');
@@ -32,22 +32,32 @@ test('the watch gets this month\'s totals, balances, newest transactions and due
 });
 
 test('nothing private or internal reaches the watch',()=>{
- const json=JSON.stringify(watchSummary({name:'Personal',currency:'INR'},data(),'en',today));
- for(const secret of ['private note','1234','"t1"','"bank"','r1'])assert.ok(!json.includes(secret),secret+' leaked');
+ const json=JSON.stringify(watchSummary({id:'p1',name:'Personal',currency:'INR'},data(),'en',today));
+ for(const secret of ['private note','1234','"t1"','r1'])assert.ok(!json.includes(secret),secret+' leaked');
 });
 
 test('long lists are cut to what fits on a watch',()=>{
  const d=data();
  d.accounts=Array.from({length:20},(_,i)=>({id:'a'+i,name:'A'+i,type:'Cash',currency:'INR',opening:0}));
  d.transactions=Array.from({length:30},(_,i)=>({id:'x'+i,name:'X'+i,type:'expense' as const,amount:100,account:'a0',category:'Other',date:'2026-12-0'+(1+i%9)}));
- const w=watchSummary({name:'P',currency:'INR'},d,'en',today);
+ const w=watchSummary({id:'p1',name:'P',currency:'INR'},d,'en',today);
  assert.equal(w.accounts.length,WATCH_LIMITS.accounts);assert.equal(w.recent.length,WATCH_LIMITS.recent);
  assert.ok(JSON.stringify(w).length<10_000);
 });
 
 test('labels and wording follow the app language',()=>{
- const w=watchSummary({name:'Persönlich',currency:'EUR'},{...empty},'de',today);
+ const w=watchSummary({id:'p1',name:'Persönlich',currency:'EUR'},{...empty},'de',today);
  assert.equal(w.labels.due,'Demnächst');assert.equal(w.labels.none,'Bald nichts fällig');
  assert.equal(w.month.label,'Dezember 2026');
  assert.deepEqual([w.accounts,w.recent,w.due],[[],[],[]]);
+});
+
+test('quick add on the watch gets accounts with their money scale and the most used categories first',()=>{
+ const w=watchSummary({id:'p1',name:'Personal',currency:'INR'},data(),'en',today,'guest');
+ assert.equal(w.profileId,'p1');assert.equal(w.mode,'guest');
+ assert.deepEqual(w.pick.accounts,[{id:'bank',name:'Bank',currency:'INR',scale:100},{id:'cash',name:'Cash',currency:'INR',scale:100}]);
+ assert.deepEqual(w.pick.categories.slice(0,2),['Food & dining','Housing'],'Food & dining was used twice, Housing once');
+ assert.ok(w.pick.categories.length<=12&&new Set(w.pick.categories).size===w.pick.categories.length);
+ assert.equal(w.month.spentShort,'₹15K');
+ assert.equal(w.labels.add,'Add expense');
 });
